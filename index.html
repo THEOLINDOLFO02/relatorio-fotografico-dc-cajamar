@@ -81,9 +81,19 @@ button,.btn{border:0;border-radius:6px;padding:8px 12px;font-weight:700;cursor:p
   .mobile-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:99;background:var(--navy);padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:6px;box-shadow:0 -3px 14px rgba(0,0,0,.22)}
   .mobile-bar button{flex:1;justify-content:center;padding:11px 6px;font-size:12px;border-radius:8px;min-height:44px}
 }
+#drawModal{display:none;position:fixed;inset:0;z-index:200;background:rgba(15,23,42,.92);flex-direction:column}
+#drawModal.open{display:flex}
+.draw-bar{background:var(--navy);color:#fff;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.draw-group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.draw-btn{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}
+.draw-btn.active{background:var(--gold);color:#172b3b;border-color:var(--gold)}
+.color-dot{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.5);cursor:pointer;padding:0}
+.color-dot.active{border-color:#fff;transform:scale(1.15);box-shadow:0 0 0 2px var(--gold)}
+.draw-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px;overflow:hidden}
+#drawCanvas{max-width:100%;max-height:100%;touch-action:none;background:#000;border-radius:6px;box-shadow:0 4px 20px rgba(0,0,0,.4)}
 @page{size:A4;margin:0}
 @media print{
-  .mobile-bar{display:none!important}
+  .mobile-bar,#drawModal{display:none!important}
   body{padding-bottom:0!important;background:#fff!important}
   .topbar,.photo-tools-mini,.slot-actions{display:none!important}
   .pages{margin:0!important;padding:0!important;max-width:none!important;gap:0!important;display:block!important}
@@ -276,6 +286,7 @@ function render() {
       if (photo) {
         cardsHtml += '<div class="photo-card">' +
           '<div class="photo-tools-mini">' +
+            '<button type="button" class="mini-btn" onclick="openEditor(' + slot + ')" title="Editar foto">✎ Editar</button>' +
             '<button type="button" class="mini-btn" onclick="movePhoto(' + slot + ',-1)" title="Mover para trás">←</button>' +
             '<button type="button" class="mini-btn" onclick="movePhoto(' + slot + ',1)" title="Mover para frente">→</button>' +
             '<button type="button" class="mini-btn del" onclick="removePhoto(' + slot + ')" title="Remover">✕</button>' +
@@ -380,5 +391,152 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   <button type="button" class="secondary" onclick="document.getElementById('printBtn').click()">Imprimir</button>
   <button type="button" class="primary" onclick="document.getElementById('pdfBtn').click()">Gerar PDF</button>
 </div>
+<div id="drawModal">
+  <div class="draw-bar">
+    <div class="draw-group">
+      <button type="button" class="draw-btn active" data-tool="arrow">➔ Seta</button>
+      <button type="button" class="draw-btn" data-tool="circle">◯ Círculo</button>
+      <button type="button" class="draw-btn" data-tool="rect">▭ Retângulo</button>
+      <button type="button" class="draw-btn" data-tool="free">✎ Rabisco</button>
+    </div>
+    <div class="draw-group">
+      <button type="button" class="color-dot active" data-color="#e11d48" style="background:#e11d48" title="Vermelho"></button>
+      <button type="button" class="color-dot" data-color="#facc15" style="background:#facc15" title="Amarelo"></button>
+      <button type="button" class="color-dot" data-color="#ffffff" style="background:#ffffff" title="Branco"></button>
+      <button type="button" class="color-dot" data-color="#0284c7" style="background:#0284c7" title="Azul"></button>
+      <button type="button" class="draw-btn" id="drawUndoBtn">↩ Desfazer</button>
+      <button type="button" class="draw-btn" id="drawCancelBtn">Cancelar</button>
+      <button type="button" class="draw-btn active" id="drawSaveBtn">Salvar</button>
+    </div>
+  </div>
+  <div class="draw-stage"><canvas id="drawCanvas"></canvas></div>
+</div>
+<script>
+(() => {
+  const modal = document.getElementById('drawModal');
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  let editSlot = null, baseImg = null, tool = 'arrow', color = '#e11d48';
+  let ops = [], current = null, drawing = false;
+
+  function drawOp(op) {
+    const lw = Math.max(4, Math.round(Math.max(canvas.width, canvas.height) * 0.006));
+    ctx.strokeStyle = op.color;
+    ctx.fillStyle = op.color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (op.tool === 'free') {
+      if (op.pts.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(op.pts[0].x, op.pts[0].y);
+      for (let i = 1; i < op.pts.length; i++) ctx.lineTo(op.pts[i].x, op.pts[i].y);
+      ctx.stroke();
+    } else if (op.tool === 'rect') {
+      ctx.strokeRect(op.x1, op.y1, op.x2 - op.x1, op.y2 - op.y1);
+    } else if (op.tool === 'circle') {
+      const rx = Math.abs(op.x2 - op.x1) / 2, ry = Math.abs(op.y2 - op.y1) / 2;
+      const cx = (op.x1 + op.x2) / 2, cy = (op.y1 + op.y2) / 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (op.tool === 'arrow') {
+      const dx = op.x2 - op.x1, dy = op.y2 - op.y1;
+      const ang = Math.atan2(dy, dx), head = lw * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(op.x1, op.y1);
+      ctx.lineTo(op.x2, op.y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(op.x2, op.y2);
+      ctx.lineTo(op.x2 - head * Math.cos(ang - Math.PI / 6), op.y2 - head * Math.sin(ang - Math.PI / 6));
+      ctx.lineTo(op.x2 - head * Math.cos(ang + Math.PI / 6), op.y2 - head * Math.sin(ang + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function redraw() {
+    if (!baseImg) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+    for (const op of ops) drawOp(op);
+    if (current) drawOp(current);
+  }
+
+  function getPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (canvas.width / r.width),
+      y: (e.clientY - r.top) * (canvas.height / r.height)
+    };
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const p = getPos(e);
+    drawing = true;
+    current = tool === 'free'
+      ? { tool, color, pts: [p] }
+      : { tool, color, x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+    redraw();
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!drawing || !current) return;
+    const p = getPos(e);
+    if (current.tool === 'free') current.pts.push(p);
+    else { current.x2 = p.x; current.y2 = p.y; }
+    redraw();
+  });
+
+  function endDraw() {
+    if (!drawing) return;
+    drawing = false;
+    if (current) ops.push(current);
+    current = null;
+    redraw();
+  }
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointercancel', endDraw);
+
+  modal.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+    tool = b.dataset.tool;
+    modal.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('active', x === b));
+  });
+  modal.querySelectorAll('[data-color]').forEach(b => b.onclick = () => {
+    color = b.dataset.color;
+    modal.querySelectorAll('[data-color]').forEach(x => x.classList.toggle('active', x === b));
+  });
+  document.getElementById('drawUndoBtn').onclick = () => { ops.pop(); redraw(); };
+  document.getElementById('drawCancelBtn').onclick = () => { modal.classList.remove('open'); editSlot = null; };
+  document.getElementById('drawSaveBtn').onclick = () => {
+    if (editSlot !== null && state.photos[editSlot]) {
+      state.photos[editSlot].src = canvas.toDataURL('image/jpeg', 0.86);
+      scheduleSave();
+      render();
+    }
+    modal.classList.remove('open');
+    editSlot = null;
+  };
+
+  window.openEditor = slot => {
+    const ph = state.photos[slot];
+    if (!ph || !ph.src) return;
+    editSlot = slot;
+    ops = [];
+    current = null;
+    baseImg = new Image();
+    baseImg.onload = () => {
+      canvas.width = baseImg.naturalWidth || baseImg.width;
+      canvas.height = baseImg.naturalHeight || baseImg.height;
+      redraw();
+      modal.classList.add('open');
+    };
+    baseImg.src = ph.src;
+  };
+})();
+</script>
 </body>
 </html>
