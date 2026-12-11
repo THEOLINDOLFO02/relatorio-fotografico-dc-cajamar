@@ -369,9 +369,37 @@ function render() {
   });
 }
 
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbw-25KT_NTpQSbrMoSNBqDK2lhysObaEDY2gSy0CJfVmrGvlxWmzN1Ufv0DHAsLIgFTLg/exec';
+
+function sendToSheet() {
+  if (!navigator.onLine) return;
+  try {
+    const payload = {
+      numero: state.numero,
+      data: state.data,
+      tipo: state.tipo,
+      equipe: state.equipe,
+      equipeOutro: state.equipeOutro,
+      nome: state.nome,
+      rgcpf: state.rgcpf,
+      telefone: state.telefone,
+      bairro: state.bairro,
+      local: state.local,
+      observacoes: state.observacoes,
+      responsavel: state.responsavel
+    };
+    fetch(SHEET_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+  } catch (e) {}
+}
+
 document.getElementById('addPageBtn').onclick = () => { state.pages++; scheduleSave(); render(); };
-document.getElementById('pdfBtn').onclick = () => window.print();
-document.getElementById('printBtn').onclick = () => window.print();
+document.getElementById('pdfBtn').onclick = () => { sendToSheet(); window.print(); };
+document.getElementById('printBtn').onclick = () => { sendToSheet(); window.print(); };
 document.getElementById('saveBtn').onclick = () => saveDraft(false);
 document.getElementById('clearBtn').onclick = () => {
   if (!confirm('Limpar todos os campos e fotos?')) return;
