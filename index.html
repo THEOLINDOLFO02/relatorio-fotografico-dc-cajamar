@@ -161,7 +161,14 @@ button,.btn{border:0;border-radius:6px;padding:8px 12px;font-weight:700;cursor:p
   .mobile-bar button:nth-child(1)::before{content:"\2795"}
   .mobile-bar button:nth-child(2)::before{content:"\1F5D1"}
   .mobile-bar button:nth-child(3)::before{content:"\1F5A8"}
-  .mobile-bar button:nth-child(4)::before{content:"\1F4C4"}
+  .mobile-bar button:nth-child(4)::before{content:"\1F4E4"}
+  .mobile-bar button:nth-child(5)::before{content:"\1F4C4"}
+  .mobile-bar{gap:4px}
+  .mobile-bar button{padding:9px 1px;font-size:10.5px}
+  .doc-footer .org{display:none}
+  .doc-footer>div:first-child{flex-direction:column}
+  .doc-footer .resp-wrap{width:100%;flex:none}
+  .doc-footer .resp-wrap input{flex:1;width:auto;min-width:0}
 }
 @media screen and (min-width:601px) and (max-width:900px){
   .doc-meta{grid-template-columns:1fr 1fr}
@@ -190,6 +197,7 @@ button,.btn{border:0;border-radius:6px;padding:8px 12px;font-weight:700;cursor:p
     <button class="secondary" id="saveBtn">Salvar</button>
     <button class="outline" id="clearBtn">Limpar</button>
     <button class="secondary" id="printBtn">Imprimir</button>
+    <button class="secondary" data-compartilhar>Compartilhar</button>
     <button class="primary" id="pdfBtn">Gerar PDF</button>
   </div>
 </header>
@@ -419,7 +427,7 @@ function render() {
       '<div class="photo-grid"' + (p > 0 ? ' style="max-height:none"' : '') + '>' + cardsHtml + '</div>' +
       '<div class="doc-footer" style="flex-direction:column;gap:3px;align-items:stretch">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-          '<span>DEFESA CIVIL DE CAJAMAR • Atendimento 199</span>' +
+          '<span class="org">DEFESA CIVIL DE CAJAMAR • Atendimento 199</span>' +
           '<span class="resp-wrap">Responsável: <input class="inline-edit" data-bind="responsavel" placeholder="Nome do agente"></span>' +
           '<span>Página ' + (p + 1) + '/' + totalPages + '</span>' +
         '</div>' +
@@ -459,8 +467,11 @@ function render() {
 
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbw8eez-ALeTAofoV-SplAcx7rHGh6Om-n2gan5cL3N3xKOGJwcIsygU_IBCjtfHPsh3BQ/exec';
 
+let ultimoEnvio = '';
+
 function sendToSheet() {
-  if (!navigator.onLine) return;
+  // sem o número do R.O. não há como evitar linha repetida nem ordenar
+  if (!navigator.onLine || !String(state.numero || '').trim()) return;
   try {
     const payload = {
       numero: state.numero,
@@ -476,19 +487,23 @@ function sendToSheet() {
       observacoes: state.observacoes,
       responsavel: state.responsavel
     };
+    // o mesmo relatório impresso e compartilhado vira uma linha só na planilha
+    const corpo = JSON.stringify(payload);
+    if (corpo === ultimoEnvio) return;
+    ultimoEnvio = corpo;
     fetch(SHEET_URL, {
       method: 'POST',
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    }).catch(() => {});
+      body: corpo
+    }).catch(() => { ultimoEnvio = ''; });
   } catch (e) {}
 }
 
 document.getElementById('addPageBtn').onclick = () => { state.pages++; scheduleSave(); render(); };
 document.getElementById('pdfBtn').onclick = () => { sendToSheet(); window.print(); };
 document.getElementById('printBtn').onclick = () => { sendToSheet(); window.print(); };
-document.getElementById('saveBtn').onclick = () => saveDraft(false);
+document.getElementById('saveBtn').onclick = () => { sendToSheet(); saveDraft(false); };
 document.getElementById('clearBtn').onclick = () => {
   if (!confirm('Limpar todos os campos e fotos?')) return;
   state = {
@@ -514,6 +529,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   <button type="button" class="outline" onclick="document.getElementById('addPageBtn').click()">+ Pág</button>
   <button type="button" class="secondary" onclick="document.getElementById('clearBtn').click()">Limpar</button>
   <button type="button" class="secondary" onclick="document.getElementById('printBtn').click()">Imprimir</button>
+  <button type="button" class="secondary" data-compartilhar>Compartilhar</button>
   <button type="button" class="primary" onclick="document.getElementById('pdfBtn').click()">Gerar PDF</button>
 </div>
 <div id="drawModal">
@@ -663,5 +679,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   };
 })();
 </script>
+<script src="share.js"></script>
 </body>
 </html>
