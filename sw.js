@@ -1,5 +1,5 @@
-const CACHE_NAME = 'dc-relatorio-v1';
-const ASSETS = ['./', './index.html'];
+const CACHE_NAME = 'dc-relatorio-v2';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
