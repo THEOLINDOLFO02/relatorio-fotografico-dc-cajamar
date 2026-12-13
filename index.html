@@ -469,7 +469,7 @@ const SHEET_URL = 'https://script.google.com/macros/s/AKfycbw_fdbZ7FP4hPS3maOUYV
 
 let ultimoEnvio = '';
 
-function sendToSheet() {
+function sendToSheet(arquivo) {
   // sem o número do R.O. não há como evitar linha repetida nem ordenar
   if (!navigator.onLine || !String(state.numero || '').trim()) return;
   try {
@@ -489,19 +489,24 @@ function sendToSheet() {
     };
     // o mesmo relatório impresso e compartilhado vira uma linha só na planilha
     const corpo = JSON.stringify(payload);
-    if (corpo === ultimoEnvio) return;
+    // com PDF sempre envia (as fotos podem ter mudado); o script mantém uma linha só por R.O.
+    if (!arquivo && corpo === ultimoEnvio) return;
     ultimoEnvio = corpo;
-    fetch(SHEET_URL, {
+    const enviar = dados =>     fetch(SHEET_URL, {
       method: 'POST',
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: corpo
+      body: dados
     }).catch(() => { ultimoEnvio = ''; });
+    if (!arquivo) return enviar(corpo);
+    const leitor = new FileReader();
+    leitor.onload = () => enviar(JSON.stringify({ ...payload, pdf: leitor.result.split(',')[1] }));
+    leitor.readAsDataURL(arquivo);
   } catch (e) {}
 }
 
 document.getElementById('addPageBtn').onclick = () => { state.pages++; scheduleSave(); render(); };
-document.getElementById('pdfBtn').onclick = () => { sendToSheet(); window.print(); };
+document.getElementById('pdfBtn').onclick = () => window.baixarPdf ? window.baixarPdf() : (sendToSheet(), window.print());
 document.getElementById('printBtn').onclick = () => { sendToSheet(); window.print(); };
 document.getElementById('saveBtn').onclick = () => { sendToSheet(); saveDraft(false); };
 document.getElementById('clearBtn').onclick = () => {

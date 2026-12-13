@@ -218,7 +218,7 @@
     objeto(2, '<< /Type /Pages /Count ' + canvases.length + ' /Kids [' + canvases.map((_, i) => (3 + i * 3) + ' 0 R').join(' ') + '] >>');
     canvases.forEach((c, i) => {
       const pagina = 3 + i * 3, conteudo = pagina + 1, imagem = pagina + 2;
-      const jpg = Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.88).split(',')[1]), ch => ch.charCodeAt(0));
+      const jpg = Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.78).split(',')[1]), ch => ch.charCodeAt(0));
       const desenho = codificador.encode('q 595.28 0 0 841.89 0 0 cm /Im0 Do Q');
       objeto(pagina, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ' + imagem + ' 0 R >> >> /Contents ' + conteudo + ' 0 R >>');
       objeto(conteudo, '<< /Length ' + desenho.length + ' >>', desenho);
@@ -252,8 +252,8 @@
     if (ocupado) return;
     ocupado = true;
     try {
-      sendToSheet();
       const arquivo = await gerarArquivoPdf();
+      sendToSheet(arquivo); // planilha e pasta do Drive
       if (!navigator.canShare || !navigator.canShare({ files: [arquivo] })) {
         baixar(arquivo);
         alert('Este navegador não compartilha arquivos. O PDF foi baixado.');
@@ -273,6 +273,21 @@
     }
   }
 
+  async function baixarPdf() {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      const arquivo = await gerarArquivoPdf();
+      sendToSheet(arquivo);
+      baixar(arquivo);
+    } catch (e) {
+      alert('Não foi possível gerar o PDF. Use o botão Imprimir.');
+    } finally {
+      ocupado = false;
+    }
+  }
+
+  window.baixarPdf = baixarPdf;
   window.gerarArquivoPdf = gerarArquivoPdf;
   document.querySelectorAll('[data-compartilhar]').forEach(b => b.addEventListener('click', compartilhar));
 })();
