@@ -120,6 +120,8 @@ button,.btn{border:0;border-radius:6px;padding:8px 12px;font-weight:700;cursor:p
   .obs-box textarea{display:none!important}
   .obs-print{display:block}
   .doc-footer{font-size:9px!important;padding-top:4px!important;gap:3px!important}
+  .print-only-val{display:inline!important}
+  select[data-bind="categoria"],select[data-bind="tipo"]{display:none!important}
   .doc-footer input{width:170px!important;text-align:left!important}
   .inline-edit,.photo-caption textarea{border-bottom:0!important;background:transparent!important}
   .ocorr select{-webkit-appearance:none;appearance:none}
@@ -329,6 +331,25 @@ function movePhoto(slot, dir) {
   render();
 }
 
+// Um ícone por nome (categoria e subcategoria)
+const ICONES = {
+  'Árvore / Vegetação': '🌳', 'Vistoria de árvore': '🔍🌳', 'Queda de árvore': '🌳⬇️', 'Árvore com risco de queda': '🌳⚠️', 'Corte e remoção de árvore': '🪓🌳', 'Galhos caídos': '🪵', 'Galhos com risco de queda': '🪵⚠️', 'Encaminhamento para outro órgão': '📤', 'Outros — árvore/vegetação': '🌿', 'Poda de árvore': '✂️🌳',
+  'Chuva / Eventos Hidrológicos': '🌧️', 'Alagamento': '🌊', 'Enchente / inundação': '🏘️🌊', 'Enxurrada': '🌊💨', 'Infiltração de água': '💧🧱', 'Destelhamento por chuva ou vento': '🏚️💨', 'Queda de muro decorrente de chuva': '🧱🌧️', 'Outros danos provocados por chuva': '☔',
+  'Incêndio': '🔥', 'Incêndio residencial': '🏠🔥', 'Incêndio comercial': '🏪🔥', 'Incêndio industrial': '🏭🔥', 'Incêndio em vegetação': '🌿🔥', 'Incêndio em terreno': '🌾🔥', 'Incêndio em veículo': '🚗🔥', 'Outros incêndios': '🧯',
+  'Animais / Insetos': '🐾', 'Captura de serpente': '🐍', 'Captura de escorpião': '🦂', 'Captura de aranha': '🕷️', 'Resgate de gambá': '🦨', 'Enxame de abelhas': '🐝', 'Enxame de vespas / marimbondos': '🐝⚠️', 'Outros animais silvestres': '🦊', 'Animal doméstico em situação de risco': '🐕🆘', 'Outros animais / insetos': '🐜',
+  'Vistorias Técnicas': '🔍', 'Vistoria de muro': '🔍🧱', 'Vistoria de residência': '🔍🏠', 'Vistoria de talude / encosta': '🔍⛰️', 'Vistoria de terreno': '🔍🏞️', 'Vistoria de edificação': '🔍🏢', 'Vistoria de rachaduras / trincas': '📏🧱', 'Vistoria de deslizamento': '🔍🪨', 'Vistoria preventiva': '🔍🛡️', 'Outras vistorias': '🔎', 'Vazamento (água, esgoto, gás)': '🚰💨',
+  'Assistência Humanitária': '🤝', 'Entrega de telhas': '📦🏠', 'Entrega de lonas': '📦⛺', 'Instalação de lonas': '🛠️⛺', 'Entrega de água potável': '🚰', 'Auxílio em residência danificada': '🤝🏚️', 'Outros auxílios humanitários': '❤️', 'Pessoa em situação de rua': '🫂',
+  'Movimentação de Terra': '⛰️', 'Deslizamento de terra': '⛰️🪨', 'Desmoronamento': '🏚️🪨', 'Erosão': '🕳️', 'Queda de barreira': '🪨🛣️', 'Rachaduras no solo': '🌍💥', 'Risco de deslizamento': '⛰️⚠️', 'Outros eventos geológicos': '🪨',
+  'Apoio Operacional': '🦺', 'Apoio ao Corpo de Bombeiros': '🚒', 'Apoio à Guarda Municipal': '👮', 'Apoio à Polícia Militar': '🚓', 'Apoio ao Trânsito': '🚦', 'Apoio a outros órgãos municipais': '🏛️', 'Isolamento de área': '🚧', 'Sinalização de área': '⚠️', 'Apoio em acidentes': '🚑', 'Outras atividades de apoio': '🧰', 'Poste / fiação danificada': '⚡',
+  'Prevenção / Monitoramento': '🛡️', 'Monitoramento de áreas de risco': '👁️⚠️', 'Monitoramento de chuva': '🌧️📊', 'Monitoramento de rios e córregos': '📡🌊', 'Campanha de prevenção': '📢', 'Orientação à população': '🗣️👥', 'Ação preventiva': '✅🛡️', 'Simulado': '🏃🚨', 'Outras atividades preventivas': '📋🛡️',
+};
+function getCatIcon(cat) {
+  return cat ? (ICONES[cat] || '📋') : '';
+}
+function syncPrintVals() {
+  document.querySelectorAll('[data-print-val="categoria"]').forEach(el => { el.textContent = state.categoria || ''; });
+  document.querySelectorAll('[data-print-val="tipo"]').forEach(el => { el.textContent = state.tipo || ''; });
+}
 function syncOutro() {
   const show = state.equipe === 'Outro';
   document.querySelectorAll('[data-bind="equipeOutro"]').forEach(el => {
@@ -339,21 +360,38 @@ function fillTipos() {
   const lista = [...(OCORRENCIAS[state.categoria] || [])];
   if (state.tipo && !lista.includes(state.tipo)) lista.push(state.tipo); // rascunho antigo, digitado à mão
   document.querySelectorAll('[data-bind="tipo"]').forEach(el => {
-    el.innerHTML = '<option value="">Subcategoria...</option>' + lista.map(t => '<option>' + escapeHtml(t) + '</option>').join('');
+    el.innerHTML = '<option value="">Subcategoria...</option>' + lista.map(t => '<option value="' + escapeHtml(t) + '">' + getCatIcon(t) + ' ' + escapeHtml(t) + '</option>').join('');
     el.value = state.tipo || '';
   });
+}
+function formatTelefone(val) {
+  const d = val.replace(/\D/g, '').slice(0, 11);
+  if (!d) return '';
+  if (d.length <= 2) return '(' + d;
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + ' - ' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + ' - ' + d.slice(7);
+}
+function formatRgCpf(val) {
+  if (/[a-zA-Z]/.test(val)) return val;
+  const d = val.replace(/\D/g, '');
+  if (d.length === 11) return d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6, 9) + ' - ' + d.slice(9, 11);
+  return val;
 }
 function bindField(el, key) {
   el.value = state[key] || '';
   const evt = el.tagName === 'SELECT' ? 'change' : 'input';
   el.addEventListener(evt, () => {
     if (key === 'numero') { const d = el.value.replace(/\D/g, ''); if (d.length >= 5) el.value = d.slice(0, -2) + '/' + d.slice(-2); }
+    if (key === 'telefone') el.value = formatTelefone(el.value);
+    if (key === 'rgcpf') el.value = formatRgCpf(el.value);
     state[key] = el.value;
     document.querySelectorAll('[data-bind="' + key + '"]').forEach(other => {
       if (other !== el) other.value = el.value;
     });
     if (key === 'equipe') syncOutro();
-    if (key === 'categoria') { state.tipo = ''; fillTipos(); }
+    if (key === 'categoria') { state.tipo = ''; fillTipos(); syncPrintVals(); }
+    if (key === 'tipo') syncPrintVals();
     scheduleSave();
   });
 }
@@ -411,12 +449,12 @@ function render() {
       '<div class="doc-meta">' +
         '<div class="meta-cell"><b>Relatório / RO:</b><input class="inline-edit" data-bind="numero" inputmode="numeric" placeholder="Ex.: 850/26"></div>' +
         '<div class="meta-cell"><b>Data:</b><input class="inline-edit" type="date" data-bind="data"></div>' +
-        '<div class="meta-cell"><b>Ocorrência:</b><span class="ocorr">' +
-          '<select class="inline-edit" data-bind="categoria" aria-label="Categoria"><option value="">Categoria...</option>' + Object.keys(OCORRENCIAS).map(c => '<option>' + escapeHtml(c) + '</option>').join('') + '</select>' +
-          '<select class="inline-edit" data-bind="tipo" aria-label="Subcategoria"></select>' +
-        '</span></div>' +
-        '<div class="meta-cell"><b>Equipe / VTR:</b><select class="inline-edit" data-bind="equipe"><option value="">Selecione...</option><option value="VTR-01">VTR-01</option><option value="VTR-02">VTR-02</option><option value="VTR-03">VTR-03</option><option value="VTR-04">VTR-04</option><option value="VTR-05">VTR-05</option><option value="VTR-06">VTR-06</option><option value="VTR-07">VTR-07</option><option value="VTR-08">VTR-08</option><option value="Outro">Outro</option></select><input class="inline-edit" data-bind="equipeOutro" placeholder="Qual?" style="display:none;max-width:45%"></div>' +
-        '<div class="meta-cell"><b>Nome:</b><input class="inline-edit" data-bind="nome" placeholder="Nome completo"></div><div class="meta-cell"><b>RG/CPF:</b><input class="inline-edit" data-bind="rgcpf" inputmode="numeric" placeholder="Documento"></div><div class="meta-cell"><b>Telefone:</b><input class="inline-edit" type="tel" inputmode="tel" data-bind="telefone" placeholder="(11) 99999-9999"></div><div class="meta-cell"><b>Bairro:</b><input class="inline-edit" data-bind="bairro" placeholder="Bairro"></div><div class="meta-cell full"><b>Local:</b><input class="inline-edit" data-bind="local" placeholder="Rua, número e referência"></div>' +
+        '<div class="meta-cell"><b>Ocorrência:</b>' +
+          '<select class="inline-edit" data-bind="categoria" aria-label="Categoria"><option value="">Categoria...</option>' + Object.keys(OCORRENCIAS).map(c => '<option value="' + escapeHtml(c) + '">' + getCatIcon(c) + ' ' + escapeHtml(c) + '</option>').join('') + '</select>' +
+          '<span class="print-only-val" data-print-val="categoria" style="display:none"></span>' +
+        '</div>' +
+        '<div class="meta-cell"><b>Subcategoria:</b><select class="inline-edit" data-bind="tipo" aria-label="Subcategoria"></select><span class="print-only-val" data-print-val="tipo" style="display:none"></span></div>' +
+        '<div class="meta-cell"><b>Nome:</b><input class="inline-edit" data-bind="nome" placeholder="Nome completo"></div><div class="meta-cell"><b>RG/CPF:</b><input class="inline-edit" data-bind="rgcpf" inputmode="numeric" placeholder="000.000.000 - 00 ou RG"></div><div class="meta-cell"><b>Telefone:</b><input class="inline-edit" type="tel" inputmode="tel" data-bind="telefone" placeholder="(00) 00000 - 0000"></div><div class="meta-cell"><b>Equipe / VTR:</b><select class="inline-edit" data-bind="equipe"><option value="">Selecione...</option><option value="VTR-01">VTR-01</option><option value="VTR-02">VTR-02</option><option value="VTR-03">VTR-03</option><option value="VTR-04">VTR-04</option><option value="VTR-05">VTR-05</option><option value="VTR-06">VTR-06</option><option value="VTR-07">VTR-07</option><option value="VTR-08">VTR-08</option><option value="Outro">Outro</option></select><input class="inline-edit" data-bind="equipeOutro" placeholder="Qual?" style="display:none;max-width:45%"></div><div class="meta-cell"><b>Local:</b><input class="inline-edit" data-bind="local" placeholder="Rua, número e referência"></div><div class="meta-cell"><b>Bairro:</b><input class="inline-edit" data-bind="bairro" placeholder="Bairro"></div>' +
       '</div>' +
       '<div class="obs-box"><b>Relato:</b><textarea data-bind="observacoes" placeholder="Relato da ocorrência (opcional)"></textarea></div>'
     ) : '';
@@ -446,6 +484,7 @@ function render() {
   });
 
   syncOutro();
+  syncPrintVals();
   document.querySelectorAll('.obs-box textarea').forEach(ta => {
     // cópia do texto usada no PDF, para a altura não depender do tamanho da tela
     const copia = document.createElement('div');
