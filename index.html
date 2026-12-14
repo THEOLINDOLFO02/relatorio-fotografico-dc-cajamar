@@ -489,9 +489,10 @@ function sendToSheet(arquivo) {
     };
     // o mesmo relatório impresso e compartilhado vira uma linha só na planilha
     const corpo = JSON.stringify(payload);
-    // com PDF sempre envia (as fotos podem ter mudado); o script mantém uma linha só por R.O.
-    if (!arquivo && corpo === ultimoEnvio) return;
-    ultimoEnvio = corpo;
+    // nada mudou desde o último envio (campos e fotos): não envia de novo
+    const marca = JSON.stringify(state);
+    if (marca === ultimoEnvio) return;
+    ultimoEnvio = marca;
     const enviar = dados =>     fetch(SHEET_URL, {
       method: 'POST',
       mode: 'no-cors',
@@ -499,16 +500,20 @@ function sendToSheet(arquivo) {
       body: dados
     }).catch(() => { ultimoEnvio = ''; });
     if (!arquivo) return enviar(corpo);
-    const leitor = new FileReader();
-    leitor.onload = () => enviar(JSON.stringify({ ...payload, pdf: leitor.result.split(',')[1] }));
-    leitor.readAsDataURL(arquivo);
+    // a promessa termina quando o envio já saiu, para o Imprimir só abrir depois
+    return new Promise(pronto => {
+      const leitor = new FileReader();
+      leitor.onload = () => { enviar(JSON.stringify({ ...payload, pdf: leitor.result.split(',')[1] })); pronto(); };
+      leitor.onerror = () => { ultimoEnvio = ''; pronto(); };
+      leitor.readAsDataURL(arquivo);
+    });
   } catch (e) {}
 }
 
 document.getElementById('addPageBtn').onclick = () => { state.pages++; scheduleSave(); render(); };
 document.getElementById('pdfBtn').onclick = () => window.baixarPdf ? window.baixarPdf() : (sendToSheet(), window.print());
-document.getElementById('printBtn').onclick = () => { sendToSheet(); window.print(); };
-document.getElementById('saveBtn').onclick = () => { sendToSheet(); saveDraft(false); };
+document.getElementById('printBtn').onclick = async () => { if (window.registrar) await window.registrar(); else sendToSheet(); window.print(); };
+document.getElementById('saveBtn').onclick = () => { saveDraft(false); if (window.registrar) window.registrar(); else sendToSheet(); };
 document.getElementById('clearBtn').onclick = () => {
   if (!confirm('Limpar todos os campos e fotos?')) return;
   state = {

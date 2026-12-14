@@ -287,6 +287,17 @@
     }
   }
 
+  // Imprimir e Salvar: manda a linha e o PDF, sem baixar nada
+  async function registrar() {
+    if (!navigator.onLine || !String(state.numero || '').trim()) return;
+    try {
+      await sendToSheet(await gerarArquivoPdf());
+    } catch (e) {
+      sendToSheet();
+    }
+  }
+
+  window.registrar = registrar;
   window.baixarPdf = baixarPdf;
   window.gerarArquivoPdf = gerarArquivoPdf;
   document.querySelectorAll('[data-compartilhar]').forEach(b => b.addEventListener('click', compartilhar));

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dc-relatorio-v4';
+const CACHE_NAME = 'dc-relatorio-v5';
 const ASSETS = ['./', './index.html', './share.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
