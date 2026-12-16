@@ -317,6 +317,8 @@ document.getElementById('galleryInput').addEventListener('change', e => handleFi
 
 function removePhoto(slot) {
   state.photos[slot] = null;
+  state.photos = state.photos.filter(Boolean);
+  state.pages = Math.max(1, Math.ceil(state.photos.length / 4));
   scheduleSave();
   render();
 }
