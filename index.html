@@ -449,7 +449,7 @@ function render() {
         '<div class="doc-logos" style="justify-content:flex-end"><img src="' + LOGO_DC + '" alt="Defesa Civil"></div>' +
       '</div>' +
       '<div class="doc-meta">' +
-        '<div class="meta-cell"><b>Relatório / RO:</b><input class="inline-edit" data-bind="numero" inputmode="numeric" placeholder="Ex.: 850/26"></div>' +
+        '<div class="meta-cell"><b>Relatório / RO:</b><input class="inline-edit" data-bind="numero" inputmode="text" placeholder="Ex.: 850/26"></div>' +
         '<div class="meta-cell"><b>Data:</b><input class="inline-edit" type="date" data-bind="data"></div>' +
         '<div class="meta-cell"><b>Ocorrência:</b>' +
           '<select class="inline-edit" data-bind="categoria" aria-label="Categoria"><option value="">Categoria...</option>' + Object.keys(OCORRENCIAS).map(c => '<option value="' + escapeHtml(c) + '">' + getCatIcon(c) + ' ' + escapeHtml(c) + '</option>').join('') + '</select>' +
@@ -510,12 +510,23 @@ const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyT4z00Nbwy-uu5KcMjAt
 
 let ultimoEnvio = '';
 
+function normalizarNumeroRO(val, dataStr) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const ano = (dataStr && /^\d{4}/.test(dataStr)) ? dataStr.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+  const m = s.match(/^(\d+)(?:\/(\d{2,4}))?$/);
+  if (!m) return s;
+  return m[1].padStart(3, '0') + '/' + (m[2] ? m[2].slice(-2) : ano);
+}
+
 function sendToSheet(arquivo) {
+  const numeroNorm = normalizarNumeroRO(state.numero, state.data);
+  if (numeroNorm && numeroNorm !== state.numero) state.numero = numeroNorm;
   // sem o número do R.O. não há como evitar linha repetida nem ordenar
-  if (!navigator.onLine || !String(state.numero || '').trim()) return;
+  if (!navigator.onLine || !numeroNorm) return;
   try {
     const payload = {
-      numero: state.numero,
+      numero: numeroNorm,
       data: state.data,
       tipo: [state.categoria, state.tipo].filter(Boolean).join(' - '),
       equipe: state.equipe,
@@ -534,18 +545,20 @@ function sendToSheet(arquivo) {
     const marca = JSON.stringify(state);
     if (marca === ultimoEnvio) return;
     ultimoEnvio = marca;
-    const enviar = dados =>     fetch(SHEET_URL, {
+    const enviar = (dados, usarKeepalive) => fetch(SHEET_URL, {
       method: 'POST',
       mode: 'no-cors',
+      keepalive: !!usarKeepalive,
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: dados
     }).catch(() => { ultimoEnvio = ''; });
-    if (!arquivo) return enviar(corpo);
-    // a promessa termina quando o envio já saiu, para o Imprimir só abrir depois
+    if (!arquivo) return enviar(corpo, true);
+    // envia a linha imediatamente com keepalive para não ser cancelada no iOS ao abrir Imprimir/Compartilhar
+    enviar(corpo, true);
     return new Promise(pronto => {
       const leitor = new FileReader();
-      leitor.onload = () => { enviar(JSON.stringify({ ...payload, pdf: leitor.result.split(',')[1] })); pronto(); };
-      leitor.onerror = () => { ultimoEnvio = ''; pronto(); };
+      leitor.onload = () => { enviar(JSON.stringify({ ...payload, pdf: leitor.result.split(',')[1] }), false); pronto(); };
+      leitor.onerror = () => { pronto(); };
       leitor.readAsDataURL(arquivo);
     });
   } catch (e) {}
@@ -553,7 +566,7 @@ function sendToSheet(arquivo) {
 
 document.getElementById('addPageBtn').onclick = () => { state.pages++; scheduleSave(); render(); };
 document.getElementById('pdfBtn').onclick = () => window.baixarPdf ? window.baixarPdf() : (sendToSheet(), window.print());
-document.getElementById('printBtn').onclick = async () => { if (window.registrar) await window.registrar(); else sendToSheet(); window.print(); };
+document.getElementById('printBtn').onclick = () => { if (window.registrar) window.registrar(); else sendToSheet(); window.print(); };
 document.getElementById('saveBtn').onclick = () => { saveDraft(false); if (window.registrar) window.registrar(); else sendToSheet(); };
 document.getElementById('clearBtn').onclick = () => {
   if (!confirm('Limpar todos os campos e fotos?')) return;
